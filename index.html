@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REP LEAGUE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101114;color:#f5f5f5;font-family:Arial,sans-serif;padding:20px}
+main{max-width:650px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:23px;font-weight:900;letter-spacing:2px}
+.logo span{color:#a78bfa}
+.card{background:#1b1d24;border:1px solid #30333d;border-radius:16px;padding:18px;margin:15px 0}
+h1{font-size:30px;margin:10px 0}
+h2{font-size:18px}
+small,.muted{color:#aaa}
+input{width:100%;padding:13px;margin:7px 0 12px;background:#101114;border:1px solid #444;border-radius:9px;color:white;font-size:16px}
+button{padding:12px 16px;border:0;border-radius:9px;background:#a78bfa;color:#17121f;font-weight:bold;font-size:14px;cursor:pointer}
+.secondary{background:#333640;color:white}
+button:disabled{opacity:.5}
+.row{display:flex;gap:9px}
+.row>*{flex:1}
+.big{font-size:55px;font-weight:900;color:#c4b5fd}
+.hidden{display:none!important}
+.tabs{display:flex;gap:7px;overflow:auto;margin:20px 0}
+.tabs button{white-space:nowrap}
+.tabs .active{background:#eee8ff}
+.item{background:#292c35;padding:12px;border-radius:10px;margin:8px 0;display:flex;justify-content:space-between;gap:10px}
+.message{padding:10px;background:#30333d;border-radius:8px;margin-top:10px}
+.bar{height:8px;background:#333;border-radius:8px;overflow:hidden;margin:12px 0}
+.bar div{height:100%;background:#a78bfa;width:0}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="logo">REP <span>LEAGUE</span></div>
+<button id="logout" class="secondary hidden">Log out</button>
+</header>
+
+<section id="login" class="card">
+<p style="color:#a78bfa">2027 PUSH-UP CHALLENGE</p>
+<h1>Earn your place.</h1>
+<p class="muted">Create your player account or sign in.</p>
+<label>Email</label>
+<input id="email" type="email" placeholder="Email">
+<label>Password</label>
+<input id="password" type="password" placeholder="Password">
+<label>Username (new accounts)</label>
+<input id="username" placeholder="Player name">
+<div class="row">
+<button id="signup">Create account</button>
+<button id="signin" class="secondary">Sign in</button>
+</div>
+<div id="authMessage" class="message hidden"></div>
+</section>
+
+<section id="app" class="hidden">
+<div class="card">
+<p style="color:#a78bfa">YOUR 2027 CHALLENGE</p>
+<h1 id="welcome">Welcome.</h1>
+<p class="muted" id="today"></p>
+<div class="muted">TODAY'S TARGET</div>
+<div class="big" id="target">1</div>
+<div id="progressText"></div>
+<div class="bar"><div id="progress"></div></div>
+<div class="muted" id="remaining"></div>
+</div>
+
+<div class="row">
+<div class="card"><h2 id="total">0</h2><small>Total reps</small></div>
+<div class="card"><h2 id="days">0</h2><small>Active days</small></div>
+</div>
+
+<nav class="tabs">
+<button class="active" data-tab="home">Home</button>
+<button data-tab="leagues">Leagues</button>
+<button data-tab="history">History</button>
+<button data-tab="profile">Profile</button>
+</nav>
+
+<section id="home">
+<div class="card">
+<h2>Log a workout</h2>
+<p class="muted">You can split your reps into multiple sessions throughout the day.</p>
+<input id="reps" type="number" min="1" placeholder="Number of push-ups">
+<button id="log" style="width:100%">Add reps</button>
+<div id="workoutMessage" class="message hidden"></div>
+</div>
+<div class="card">
+<h2>Today's sessions</h2>
+<div id="todaySessions"></div>
+</div>
+</section>
+
+<section id="leagues" class="hidden">
+<div class="card">
+<h2>Create a league</h2>
+<input id="leagueName" placeholder="League name">
+<button id="createLeague">Create league</button>
+</div>
+<div class="card">
+<h2>Join a league</h2>
+<input id="invite" placeholder="Invite code">
+<button id="joinLeague" class="secondary">Join league</button>
+<div id="leagueMessage" class="message hidden"></div>
+</div>
+<div class="card">
+<h2>Your leagues</h2>
+<div id="leagueList"></div>
+</div>
+<div class="card">
+<h2>Leaderboard</h2>
+<div id="leaderboard">Choose a league to see standings.</div>
+</div>
+</section>
+
+<section id="history" class="hidden">
+<div class="card"><h2>Workout history</h2><div id="historyList"></div></div>
+</section>
+
+<section id="profile" class="hidden">
+<div class="card">
+<h2>Your player profile</h2>
+<p id="profileEmail" class="muted"></p>
+<input id="newUsername" placeholder="Username">
+<button id="saveUsername">Save username</button>
+<div id="profileMessage" class="message hidden"></div>
+</div>
+</section>
+</section>
+</main>
+
+<script type="module">
+import {createClient} from
+'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// ADD YOUR SUPABASE DETAILS HERE
+const SUPABASE_URL='https://wddiskwslanltkjebcfm.supabase.co';
+const SUPABASE_KEY='sb_publishable_uPVUQf908M_9-vc-qL7eKw_o9IpdHT2';
+
+const db=createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+let user=null,profile=null,sessions=[],leagues=[];
+
+function message(id,text,error=false){
+ const e=$(id);e.textContent=text;e.classList.remove('hidden');
+ e.style.color=error?'#ff9999':'#b9f5d0';
+}
+function dateString(d=new Date()){
+ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function dayNumber(){
+ const now=new Date(),start=new Date(2027,0,1);
+ return Math.max(0,Math.min(365,Math.floor((new Date(now.getFullYear(),now.getMonth(),now.getDate())-start)/86400000)+1));
+}
+function sum(items){return items.reduce((n,x)=>n+Number(x.reps),0);}
+function showApp(on){
+ $('login').classList.toggle('hidden',on);
+ $('app').classList.toggle('hidden',!on);
+ $('logout').classList.toggle('hidden',!on);
+}
+async function loadProfile(){
+ let {data,error}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();
+ if(error)throw error;
+ if(!data){
+  const name=(user.email.split('@')[0]||'player').replace(/[^a-z0-9_]/gi,'').slice(0,18)+'_'+user.id.slice(0,4);
+  const result=await db.from('profiles').insert({id:user.id,username:name}).select().single();
+  if(result.error)throw result.error;
+  data=result.data;
+ }
+ profile=data;
+}
+async function refresh(){
+ const result=await db.from('workout_sessions').select('*')
+ .eq('user_id',user.id).order('performed_on',{ascending:false});
+ if(result.error)throw result.error;
+ sessions=result.data||[];
+
+ const day=dayNumber();
+ const before=sessions.filter(x=>x.performed_on<'2027-'+dateString().slice(5));
+ const today=sessions.filter(x=>x.performed_on===dateString());
+ const previousTotal=day>0?(day-1)*day/2:0;
+ const carry=Math.max(0,previousTotal-sum(before));
+ const target=day+carry;
+ const done=sum(today);
+ const total=sum(sessions);
+ const owed=Math.max(0,day*(day+1)/2-total);
+
+ $('welcome').textContent='Hey, '+profile.username;
+ $('today').textContent=new Date().toDateString();
+ $('target').textContent=day?target:'—';
+ $('progressText').textContent=done+' reps completed today';
+ $('remaining').textContent=owed+' total reps remaining to catch up';
+ $('progress').style.width=(target?Math.min(100,done/target*100):0)+'%';
+ $('total').textContent=total.toLocaleString();
+ $('days').textContent=new Set(sessions.map(x=>x.performed_on)).size;
+ $('todaySessions').innerHTML=today.length?today.map(x=>'<div class="item"><b>'+x.reps+' reps</b><small>'+new Date(x.created_at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'</small></div>').join(''):'<p class="muted">No sessions logged yet.</p>';
+ $('historyList').innerHTML=sessions.length?sessions.map(x=>'<div class="item"><b>'+x.reps+' reps</b><small>'+x.performed_on+'</small></div>').join(''):'<p class="muted">No workouts yet.</p>';
+ $('profileEmail').textContent=user.email;
+ $('newUsername').value=profile.username;
+ await loadLeagues();
+}
+async function loadLeagues(){
+ const m=await db.from('league_members').select('league_id').eq('user_id',user.id);
+ if(m.error)throw m.error;
+ const ids=(m.data||[]).map(x=>x.league_id);
+ if(!ids.length){leagues=[];$('leagueList').textContent='No leagues yet.';return;}
+ const r=await db.from('leagues').select('*').in('id',ids);
+ if(r.error)throw r.error;
+ leagues=r.data||[];
+ $('leagueList').innerHTML=leagues.map(l=>'<div class="item"><span><b>'+l.name+'</b><br><small>Code: '+l.invite_code+'</small></span><button class="secondary" data-id="'+l.id+'">Standings</button></div>').join('');
+ document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>leaderboard(b.dataset.id));
+}
+async function leaderboard(id){
+ const m=await db.from('league_members').select('user_id').eq('league_id',id);
+ if(m.error){message('leagueMessage',m.error.message,true);return;}
+ const ids=m.data.map(x=>x.user_id);
+ const [p,w]=await Promise.all([
+  db.from('profiles').select('id,username').in('id',ids),
+  db.from('workout_sessions').select('user_id,reps').in('user_id',ids)
+ ]);
+ if(p.error||w.error){$('leaderboard').textContent='Could not load standings.';return;}
+ const ranked=p.data.map(x=>({name:x.username,reps:sum(w.data.filter(y=>y.user_id===x.id))})).sort((a,b)=>b.reps-a.reps);
+ $('leaderboard').innerHTML=ranked.map((x,i)=>'<div class="item"><b>'+(i+1)+'. '+x.name+'</b><span>'+x.reps+' reps</span></div>').join('');
+}
+async function enter(u){
+ user=u;await loadProfile();showApp(true);await refresh();
+}
+$('signup').onclick=async()=>{
+ const email=$('email').value.trim(),password=$('password').value,username=$('username').value.trim();
+ if(!email||password.length<6||!username){message('authMessage','Enter email, password (6+ characters), and username.',true);return;}
+ const r=await db.auth.signUp({email,password});
+ if(r.error){message('authMessage',r.error.message,true);return;}
+ if(!r.data.session){message('authMessage','Check your email to confirm your account, then sign in.');return;}
+ const p=await db.from('profiles').insert({id:r.data.user.id,username}).select().single();
+ if(p.error){message('authMessage',p.error.message,true);return;}
+ profile=p.data;user=r.data.user;showApp(true);await refresh();
+};
+$('signin').onclick=async()=>{
+ const r=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+ if(r.error){message('authMessage',r.error.message,true);return;}
+ try{await enter(r.data.user);}catch(e){showApp(false);message('authMessage',e.message,true);}
+};
+$('logout').onclick=async()=>{await db.auth.signOut();user=null;showApp(false);};
+$('log').onclick=async()=>{
+ const reps=Number($('reps').value);
+ if(!Number.isInteger(reps)||reps<1){message('workoutMessage','Enter a whole number greater than zero.',true);return;}
+ const r=await db.from('workout_sessions').insert({user_id:user.id,reps,performed_on:dateString()});
+ if(r.error){message('workoutMessage',r.error.message,true);return;}
+ $('reps').value='';message('workoutMessage','Reps added. Nice work!');
+ await refresh();
+};
+$('createLeague').onclick=async()=>{
+ const name=$('leagueName').value.trim();
+ if(!name)return message('leagueMessage','Enter a league name.',true);
+ const r=await db.rpc('create_league',{p_name:name});
+ if(r.error)return message('leagueMessage',r.error.message,true);
+ $('leagueName').value='';message('leagueMessage','League created! Share its invite code.');
+ await loadLeagues();
+};
+$('joinLeague').onclick=async()=>{
+ const code=$('invite').value.trim();
+ const r=await db.rpc('join_league',{p_code:code});
+ if(r.error)return message('leagueMessage',r.error.message,true);
+ $('invite').value='';message('leagueMessage','You joined the league!');
+ await loadLeagues();
+};
+$('saveUsername').onclick=async()=>{
+ const username=$('newUsername').value.trim();
+ if(!username)return message('profileMessage','Enter a username.',true);
+ const r=await db.from('profiles').update({username}).eq('id',user.id).select().single();
+ if(r.error)return message('profileMessage',r.error.message,true);
+ profile=r.data;message('profileMessage','Username saved.');$('welcome').textContent='Hey, '+username;
+};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));
+ ['home','leagues','history','profile'].forEach(t=>$(t).classList.toggle('hidden',t!==b.dataset.tab));
+});
+const s=await db.auth.getSession();
+if(s.data.session){try{await enter(s.data.session.user);}catch(e){showApp(false);message('authMessage',e.message,true);}}
+else showApp(false);
+</script>
+</body>
+</html>
